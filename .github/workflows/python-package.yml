@@ -47,4 +47,4 @@ jobs:
         pytest
     - name: Build the PCM package
       run: |
-        python3 scripta/build_kicad10_dist.py
+        python3 scripts/build_kicad10_dist.py
