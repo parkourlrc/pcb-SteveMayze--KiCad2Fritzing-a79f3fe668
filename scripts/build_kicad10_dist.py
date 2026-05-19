@@ -16,10 +16,10 @@ Run from repository root:
 Outputs:
     dist/kicad2fritzing-pcm/   – exploded archive directory (inspect / debug)
     dist/KiCad2Fritzing-pcm.zip – PCM-installable zip ("Install from File…")
-    dist/metadata.registry.json – KiCad registry metadata (download/install fields)
+    dist/metadata.json         – KiCad registry metadata (download/install fields)
 
 Before distributing publicly, copy scripts/build_config.json.example to
-scripts/build_config.json and update its release/contact fields, then re-run
+scripts/build_config.json and update your author/runtime fields, then re-run
 this script.
 
 VERSION FORMAT
@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -60,13 +61,13 @@ else:
 _USERNAME = _config.get("username", "YOURUSERNAME")
 _AUTHOR_NAME = _config.get("author_name", "PCB to Fritzing Part Contributors")
 _CONTACT_WEB = _config.get("contact_web", f"https://github.com/{_USERNAME}/KiCad2Fritzing")
-_VERSION = _config.get("version", "0.1.0")
+_VERSION = str(os.getenv("K2F_VERSION", _config.get("version", "0.1.0"))).strip()
 _RELEASE_STATUS = _config.get("release_status", "development")
 _KICAD_VERSION = _config.get("kicad_version", "10.0")
 _RUNTIME = _config.get("runtime", "swig")
-_RELEASE_TAG = str(_config.get("release_tag", "")).strip()
+_RELEASE_TAG = str(os.getenv("K2F_RELEASE_TAG", _config.get("release_tag", ""))).strip()
 _RELEASE_ASSET_NAME = _config.get("release_asset_name", "PCB2FritzingPart-pcm.zip")
-_DOWNLOAD_URL = str(_config.get("download_url", "")).strip()
+_DOWNLOAD_URL = str(os.getenv("K2F_DOWNLOAD_URL", _config.get("download_url", ""))).strip()
 _DOWNLOAD_SHA256 = str(_config.get("download_sha256", "YOUR_SHA256_HERE")).strip()
 _DOWNLOAD_SIZE = int(_config.get("download_size", 0) or 0)
 _INSTALL_SIZE = int(_config.get("install_size", 0) or 0)
@@ -370,7 +371,7 @@ def main() -> int:
 
     # Separate registry metadata includes download/install fields tied to the zip.
     registry_metadata = _build_registry_metadata(zip_path, install_size)
-    registry_metadata_path = dist_root / "metadata.registry.json"
+    registry_metadata_path = dist_root / "metadata.json"
     registry_metadata_path.write_text(
         json.dumps(registry_metadata, indent=4, ensure_ascii=False),
         encoding="utf-8",
@@ -389,8 +390,9 @@ def main() -> int:
         or version_info["download_url"] == "<DOWNLOAD_URL>"
         or int(version_info["download_size"]) <= 0
     ):
-        print("⚠  TODO: update release metadata in scripts/build_config.json")
-        print("   required: download_sha256, download_size, and download_url")
+        print("⚠  Release metadata is incomplete for publication")
+        print("   For GitHub Actions tagged releases, these are set automatically from the tag.")
+        print("   For local release builds, set K2F_DOWNLOAD_URL (or download_url in build_config.json).")
     return 0
 
 

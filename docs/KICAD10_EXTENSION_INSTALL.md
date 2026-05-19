@@ -30,12 +30,13 @@ Artifacts produced:
 
 ### Before distributing publicly
 
-Open `scripts/build_kicad10_dist.py` and update the `METADATA` dictionary at the top of
-the file with your real details:
+Copy `scripts/build_config.json.example` to `scripts/build_config.json` and update your metadata there:
 
-- `identifier` — reverse-DNS identifier, e.g. `com.github.YOURUSERNAME.pcb2fritzing`
-- `author.name` and `author.contact.web`
-- `resources.homepage`
+- `username` — used for `identifier` and release URLs
+- `author_name` and `contact_web`
+- `release_status`, `kicad_version`, and `runtime`
+
+For tagged releases in GitHub Actions, `version`, `release_tag`, and `download_url` are derived automatically from the release tag.
 
 Then re-run the build script.
 

@@ -108,6 +108,7 @@ python3 scripts/build_kicad10_dist.py
 Generated artifacts:
 - `dist/pcb2fritzing-pcm/`
 - `dist/PCB2FritzingPart-pcm.zip`
+- `dist/metadata.json` (registry metadata for KiCad plugin repositories)
 
 ### Build Configuration
 
@@ -115,21 +116,24 @@ Before building a release, copy `scripts/build_config.json.example` to `scripts/
 
 ```bash
 cp scripts/build_config.json.example scripts/build_config.json
-# Edit scripts/build_config.json with your username, author name, version, etc.
+# Edit scripts/build_config.json with your username, author, runtime, and platform metadata.
 ```
 
 **Important:** Configurable fields in `build_config.json`:
 - `username`: GitHub username (used in plugin identifier and URLs)
 - `author_name`: Your full name (displayed in KiCad plugin metadata)
 - `contact_web`: Your contact URL (e.g., GitHub project page)
-- `version`: **Must match KiCad PCM version format** (see below)
 - `release_status`: Plugin status (`"development"` or `"stable"`)
 - `kicad_version`: Minimum KiCad version (e.g., `"10.0"`)
 - `runtime`: Runtime requirement (typically `"swig"`)
-- `release_tag`: Git tag for this release (e.g., `"v0.1.0"`)
-- `download_url`: GitHub release URL (auto-generated if not set)
+- `release_asset_name`: Release asset filename (defaults to `PCB2FritzingPart-pcm.zip`)
 - `tags`: Plugin category tags
 - `platforms`: Supported platforms (`["linux", "macos", "windows"]`)
+
+Release-derived values are set by CI at build time from the Git tag:
+- `version`
+- `release_tag`
+- `download_url`
 
 Fields **NOT** required (auto-computed from artifacts):
 - `download_sha256` — Computed from ZIP file

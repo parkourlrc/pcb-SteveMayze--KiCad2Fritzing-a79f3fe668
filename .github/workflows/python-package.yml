@@ -56,7 +56,7 @@ jobs:
         
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-    - name: Set release version in build config
+    - name: Resolve release metadata from tag
       if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
       env:
         INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
@@ -82,28 +82,26 @@ jobs:
           exit 1
         fi
 
-        VERSION="${version}" RELEASE_TAG="${release_tag}" python - <<'PY'
-        import json
-        import os
-        from pathlib import Path
+        release_asset_name="PCB2FritzingPart-pcm.zip"
+        if [ -f scripts/build_config.json ]; then
+          release_asset_name="$(python - <<'PY'
+import json
+from pathlib import Path
 
-        config_path = Path("scripts/build_config.json")
-        config = json.loads(config_path.read_text(encoding="utf-8"))
+path = Path('scripts/build_config.json')
+cfg = json.loads(path.read_text(encoding='utf-8'))
+print(cfg.get('release_asset_name', 'PCB2FritzingPart-pcm.zip'))
+PY
+          )"
+        fi
 
-        release_tag = os.environ["RELEASE_TAG"]
-        version = os.environ["VERSION"]
-        release_asset_name = config.get("release_asset_name", "PCB2FritzingPart-pcm.zip")
-        username = config["username"]
+        download_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${release_asset_name}"
 
-        config["version"] = version
-        config["release_tag"] = release_tag
-        config["download_url"] = (
-            f"https://github.com/{username}/KiCad2Fritzing/releases/download/"
-            f"{release_tag}/{release_asset_name}"
-        )
-
-        config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-        PY
+        {
+          echo "K2F_VERSION=${version}"
+          echo "K2F_RELEASE_TAG=${release_tag}"
+          echo "K2F_DOWNLOAD_URL=${download_url}"
+        } >> "${GITHUB_ENV}"
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
@@ -122,7 +120,9 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: pcm-package
-        path: dist/*.zip
+        path: |
+          dist/*.zip
+          dist/metadata.json
         if-no-files-found: error
 
   release:
@@ -141,5 +141,7 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.event.inputs.release_tag }}
-        files: dist/*.zip
+        files: |
+          dist/*.zip
+          dist/metadata.json
         generate_release_notes: true
