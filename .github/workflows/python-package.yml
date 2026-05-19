@@ -84,15 +84,7 @@ jobs:
 
         release_asset_name="PCB2FritzingPart-pcm.zip"
         if [ -f scripts/build_config.json ]; then
-          release_asset_name="$(python - <<'PY'
-import json
-from pathlib import Path
-
-path = Path('scripts/build_config.json')
-cfg = json.loads(path.read_text(encoding='utf-8'))
-print(cfg.get('release_asset_name', 'PCB2FritzingPart-pcm.zip'))
-PY
-          )"
+          release_asset_name="$(jq -r '.release_asset_name // "PCB2FritzingPart-pcm.zip"' scripts/build_config.json)"
         fi
 
         download_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${release_asset_name}"
