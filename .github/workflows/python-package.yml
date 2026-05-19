@@ -19,6 +19,11 @@ on:
         options:
           - "false"
           - "true"
+      release_tag:
+        description: "Release tag to publish (for example v0.1.0)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -50,6 +55,55 @@ jobs:
         python -m pip install flake8 pytest
         
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+    - name: Set release version in build config
+      if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
+      env:
+        INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+      run: |
+        release_tag="${GITHUB_REF_NAME}"
+        if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+          release_tag="${INPUT_RELEASE_TAG}"
+        fi
+
+        if [ -z "${release_tag}" ]; then
+          echo "Release tag is required for release builds" >&2
+          exit 1
+        fi
+
+        version="${release_tag#v}"
+        if [ "${version}" = "${release_tag}" ]; then
+          echo "Release tag must start with 'v' (got: ${release_tag})" >&2
+          exit 1
+        fi
+
+        if ! printf '%s' "${version}" | grep -Eq '^\d{1,4}(\.\d{1,4}(\.\d{1,6})?)?$'; then
+          echo "Release tag ${release_tag} does not map to a KiCad PCM version" >&2
+          exit 1
+        fi
+
+        VERSION="${version}" RELEASE_TAG="${release_tag}" python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+
+        config_path = Path("scripts/build_config.json")
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+
+        release_tag = os.environ["RELEASE_TAG"]
+        version = os.environ["VERSION"]
+        release_asset_name = config.get("release_asset_name", "PCB2FritzingPart-pcm.zip")
+        username = config["username"]
+
+        config["version"] = version
+        config["release_tag"] = release_tag
+        config["download_url"] = (
+            f"https://github.com/{username}/KiCad2Fritzing/releases/download/"
+            f"{release_tag}/{release_asset_name}"
+        )
+
+        config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        PY
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
@@ -73,7 +127,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true' && github.event.inputs.release_tag != '')
     runs-on: ubuntu-latest
 
     steps:
@@ -86,5 +140,6 @@ jobs:
     - name: Create GitHub Release and attach package
       uses: softprops/action-gh-release@v2
       with:
+        tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.event.inputs.release_tag }}
         files: dist/*.zip
         generate_release_notes: true
