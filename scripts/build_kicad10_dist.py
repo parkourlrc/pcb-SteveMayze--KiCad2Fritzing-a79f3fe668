@@ -166,12 +166,16 @@ def _file_sha256(path: Path) -> str:
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(chunk)
-    return f"sha256:{digest.hexdigest()}"
+    return digest.hexdigest()
 
 
 def _resolve_download_sha256(zip_path: Path) -> str:
     if _DOWNLOAD_SHA256 and _DOWNLOAD_SHA256 != "YOUR_SHA256_HERE":
-        return _DOWNLOAD_SHA256
+        value = _DOWNLOAD_SHA256
+        # Strip any legacy "sha256:" prefix so the value always matches ^[a-f0-9]{64}$
+        if value.startswith("sha256:"):
+            value = value[len("sha256:"):]
+        return value
     return _file_sha256(zip_path)
 
 
