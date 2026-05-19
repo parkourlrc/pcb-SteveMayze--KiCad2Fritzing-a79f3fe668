@@ -8,7 +8,8 @@ jsonschema==4.25.1
 jsonschema-specifications==2025.9.1
 kicad-python==0.7.1
 kip==0.3.1
-lxml>=4.9.4,<6mistune==2.0.2
+lxml>=4.9.4,<6
+mistune==2.0.2
 -e ./src
 mistune==2.0.2
 numpy==1.22.4
