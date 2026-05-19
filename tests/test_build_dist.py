@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 import tempfile
@@ -90,4 +91,32 @@ class TestRegistryMetadataSchema:
 
         assert _SHA256_RE.match(sha256_value), (
             f"metadata download_sha256 {sha256_value!r} does not match ^[a-f0-9]{{64}}$"
+        )
+
+
+class TestInstallSize:
+    """install_size in registry metadata must include metadata.json itself.
+
+    KiCad PCM measures install_size after extracting the zip (which includes
+    metadata.json).  The build script must therefore compute _dir_size_bytes
+    AFTER writing metadata.json into the archive directory, not before.
+    """
+
+    def test_install_size_includes_metadata_json(self, tmp_path: Path) -> None:
+        archive_dir = tmp_path / "archive"
+        archive_dir.mkdir()
+        (archive_dir / "plugin.py").write_bytes(b"x" * 1000)
+
+        # Size without metadata.json
+        size_before = _build._dir_size_bytes(archive_dir)
+
+        # Write metadata.json (as the build script does)
+        metadata_content = json.dumps({"version": "0.1.0"}, indent=4).encode()
+        (archive_dir / "metadata.json").write_bytes(metadata_content)
+
+        # Size after — must be larger by exactly the metadata file size
+        size_after = _build._dir_size_bytes(archive_dir)
+        assert size_after == size_before + len(metadata_content), (
+            "install_size must include metadata.json; "
+            f"before={size_before}, after={size_after}, metadata={len(metadata_content)}"
         )

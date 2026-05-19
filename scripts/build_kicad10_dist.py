@@ -358,14 +358,16 @@ def main() -> int:
         print(f"ℹ  PCM icon not found at {src_pcm_icon}")
         print("   Add icon.png there to include a package icon in Plugin and Content Manager.")
 
-    install_size = _dir_size_bytes(archive_root)
-
     # metadata.json packaged inside the archive (stable values only)
     archive_metadata = _build_archive_metadata()
     (archive_root / "metadata.json").write_text(
         json.dumps(archive_metadata, indent=4, ensure_ascii=False),
         encoding="utf-8",
     )
+
+    # Compute install_size AFTER writing metadata.json so it is included,
+    # matching what KiCad PCM measures after extracting the zip.
+    install_size = _dir_size_bytes(archive_root)
 
     # ---- zip ---------------------------------------------------------------
     zip_path = dist_root / "PCB2FritzingPart-pcm.zip"
