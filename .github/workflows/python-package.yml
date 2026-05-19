@@ -6,8 +6,22 @@ name: PCB to Fritzing Part Export
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Publish a GitHub Release with dist/*.zip"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -48,3 +62,29 @@ jobs:
     - name: Build the PCM package
       run: |
         python3 scripts/build_kicad10_dist.py
+
+    - name: Upload PCM package artifact
+      if: matrix.python-version == '3.11'
+      uses: actions/upload-artifact@v4
+      with:
+        name: pcm-package
+        path: dist/*.zip
+        if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Download PCM package artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: pcm-package
+        path: dist
+
+    - name: Create GitHub Release and attach package
+      uses: softprops/action-gh-release@v2
+      with:
+        files: dist/*.zip
+        generate_release_notes: true
