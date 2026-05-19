@@ -42,8 +42,10 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
+import stat
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -249,16 +251,46 @@ _PLUGIN_ENTRY = "\n".join(
 )
 
 
+_COPY_SKIP_DIRS = {"__pycache__"}
+_COPY_SKIP_SUFFIXES = (".pyc", ".code-workspace")
+
+
+def _is_windows_or_wsl() -> bool:
+    """Return True on native Windows or WSL (which reports as Linux)."""
+    if platform.system() == "Windows":
+        return True
+    # WSL kernels advertise "Microsoft" or "WSL" in /proc/version.
+    try:
+        return "microsoft" in Path("/proc/version").read_text(encoding="utf-8").lower()
+    except OSError:
+        return False
+
+
 def _copy_package(src: Path, dst: Path) -> None:
     if dst.exists():
         shutil.rmtree(dst)
 
     def _ignore(_dir: str, names: list[str]) -> set[str]:
         skip = {"__pycache__"}
-        skip.update(n for n in names if n.endswith((".pyc", ".code-workspace")))
+        skip.update(n for n in names if n.endswith(_COPY_SKIP_SUFFIXES))
         return skip
 
-    shutil.copytree(src, dst, ignore=_ignore)
+    if _is_windows_or_wsl():
+        # On Windows and WSL2 (NTFS mounts) shutil.copytree can fail with
+        # EPERM because directories it creates internally don't always inherit
+        # write ACLs.  Walk manually and chmod each directory after creating
+        # it to guarantee write access before descending.
+        for src_root, dirnames, filenames in os.walk(src):
+            src_root_path = Path(src_root)
+            dst_root = dst / src_root_path.relative_to(src)
+            dirnames[:] = [d for d in dirnames if d not in _COPY_SKIP_DIRS]
+            dst_root.mkdir(parents=True, exist_ok=True)
+            os.chmod(dst_root, 0o755)
+            for name in filenames:
+                if not name.endswith(_COPY_SKIP_SUFFIXES):
+                    shutil.copy2(src_root_path / name, dst_root / name)
+    else:
+        shutil.copytree(src, dst, ignore=_ignore)
 
 
 def _parse_args() -> argparse.Namespace:

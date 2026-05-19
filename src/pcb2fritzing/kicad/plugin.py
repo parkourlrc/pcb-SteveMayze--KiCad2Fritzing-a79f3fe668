@@ -1114,8 +1114,8 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         metadata_sizer.Add(self.part_type_input, 1)
         sizer.Add(metadata_sizer, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 10)
 
-        # Render colors
-        color_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        # Render colors – 2×2 grid (label, picker, label, picker) to keep row width manageable
+        color_sizer = wx.FlexGridSizer(rows=2, cols=4, vgap=8, hgap=8)
         soldermask_label = wx.StaticText(panel, label="Soldermask color:")
         self.soldermask_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#2b5f82"))
         self.silkscreen_color_label = wx.StaticText(panel, label="Silkscreen color:")
@@ -1124,14 +1124,16 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         self.annular_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#ffb300"))
         hole_label = wx.StaticText(panel, label="Hole color:")
         self.hole_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#d84315"))
-        color_sizer.Add(soldermask_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        color_sizer.Add(self.soldermask_color_input, 0, wx.RIGHT, 22)
-        color_sizer.Add(self.silkscreen_color_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        color_sizer.Add(self.silkscreen_color_input, 0, wx.RIGHT, 22)
-        color_sizer.Add(annular_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        color_sizer.Add(self.annular_color_input, 0, wx.RIGHT, 22)
-        color_sizer.Add(hole_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        color_sizer.Add(self.hole_color_input, 0)
+        # Row 1: Soldermask | picker | Silkscreen | picker
+        color_sizer.Add(soldermask_label, 0, wx.ALIGN_CENTER_VERTICAL)
+        color_sizer.Add(self.soldermask_color_input, 0, wx.ALIGN_CENTER_VERTICAL)
+        color_sizer.Add(self.silkscreen_color_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 16)
+        color_sizer.Add(self.silkscreen_color_input, 0, wx.ALIGN_CENTER_VERTICAL)
+        # Row 2: Annular | picker | Hole | picker
+        color_sizer.Add(annular_label, 0, wx.ALIGN_CENTER_VERTICAL)
+        color_sizer.Add(self.annular_color_input, 0, wx.ALIGN_CENTER_VERTICAL)
+        color_sizer.Add(hole_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 16)
+        color_sizer.Add(self.hole_color_input, 0, wx.ALIGN_CENTER_VERTICAL)
         sizer.Add(color_sizer, 0, wx.ALL, 10)
 
         # Pad/Pin scaling (moved up to after color pickers)
