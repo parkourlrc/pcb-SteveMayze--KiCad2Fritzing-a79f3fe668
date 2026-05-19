@@ -77,7 +77,7 @@ jobs:
           exit 1
         fi
 
-        if ! printf '%s' "${version}" | grep -Eq '^\d{1,4}(\.\d{1,4}(\.\d{1,6})?)?$'; then
+        if ! printf '%s' "${version}" | grep -Eq '^[0-9]{1,4}(\.[0-9]{1,4}(\.[0-9]{1,6})?)?$'; then
           echo "Release tag ${release_tag} does not map to a KiCad PCM version" >&2
           exit 1
         fi
