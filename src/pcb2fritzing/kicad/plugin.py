@@ -692,19 +692,73 @@ def _create_temp_board_for_render(
 
 
 def _find_kicad_cli(override: str | None) -> str | None:
-    """Locate the kicad-cli executable, returning its path or None."""
+    """Locate the kicad-cli executable, returning its path or None.
+
+    Discovery order:
+    1. Explicit override path (CLI --kicad-cli-path flag).
+    2. Via pcbnew module location — most reliable inside a live KiCad plugin
+       because pcbnew.pyd/.so lives next to kicad-cli in the same install tree.
+    3. Via sys.executable parent — works when KiCad bundles its own Python
+       interpreter (common on Windows and macOS app bundles).
+    4. Platform-specific hardcoded installation paths.
+    5. PATH lookup via shutil.which (reliable on Linux; catches any install
+       that added KiCad to PATH).
+    """
+    import platform
+    import sys
+
     if override:
         p = Path(override)
         if p.is_file():
             return str(p)
         return None
-    candidates = [
-        "/Applications/KiCad-10.01/KiCad.app/Contents/MacOS/kicad-cli",
-        "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-    ]
-    for c in candidates:
-        if Path(c).is_file():
-            return c
+
+    _cli_names = ("kicad-cli.exe", "kicad-cli")
+
+    # 1. Derive from the pcbnew module path (most reliable inside KiCad itself)
+    try:
+        import pcbnew  # noqa: PLC0415 — only available inside KiCad
+        pcbnew_file = Path(getattr(pcbnew, "__file__", "") or "")
+        if pcbnew_file.name:
+            for parent in list(pcbnew_file.parents)[:6]:
+                for cli_name in _cli_names:
+                    c = parent / cli_name
+                    if c.is_file():
+                        return str(c)
+                # Windows layout: pcbnew.pyd in bin/Lib/site-packages/,
+                # kicad-cli.exe in bin/
+                for cli_name in _cli_names:
+                    c = parent / "bin" / cli_name
+                    if c.is_file():
+                        return str(c)
+    except ImportError:
+        pass
+
+    # 2. Derive from the running Python interpreter (KiCad's bundled Python)
+    exe_dir = Path(sys.executable).parent
+    for cli_name in _cli_names:
+        c = exe_dir / cli_name
+        if c.is_file():
+            return str(c)
+
+    # 3. Platform-specific hardcoded installation paths
+    system = platform.system()
+    if system == "Windows":
+        import os
+        prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        for version in ("10.0", "9.0", "8.0", "7.0"):
+            c = prog_files / "KiCad" / version / "bin" / "kicad-cli.exe"
+            if c.is_file():
+                return str(c)
+    elif system == "Darwin":
+        for path_str in (
+            "/Applications/KiCad-10.01/KiCad.app/Contents/MacOS/kicad-cli",
+            "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
+        ):
+            if Path(path_str).is_file():
+                return path_str
+
+    # 4. PATH lookup — reliable on Linux and any install that added KiCad to PATH
     return shutil.which("kicad-cli")
 
 
@@ -1153,17 +1207,6 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         self.use_3d_render.Bind(wx.EVT_CHECKBOX, self._on_3d_render_toggle)
         sizer.Add(self.use_3d_render, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
-        kicad_cli_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        self.kicad_cli_label = wx.StaticText(panel, label="kicad-cli path:")
-        self.kicad_cli_path_input = wx.TextCtrl(
-            panel, value=_find_kicad_cli(None) or "", size=(320, -1)
-        )
-        self.kicad_cli_detect_btn = wx.Button(panel, label="Detect", size=(70, -1))
-        self.kicad_cli_detect_btn.Bind(wx.EVT_BUTTON, self._on_detect_kicad_cli)
-        kicad_cli_sizer.Add(self.kicad_cli_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        kicad_cli_sizer.Add(self.kicad_cli_path_input, 1, wx.RIGHT, 5)
-        kicad_cli_sizer.Add(self.kicad_cli_detect_btn, 0)
-        sizer.Add(kicad_cli_sizer, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 10)
         self._sync_3d_render_controls()
 
         # Advanced 2D silkscreen/body options (moved down to after 3D render)
@@ -1324,11 +1367,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         self.scale_label.Enable(enable_custom_controls)
 
     def _sync_3d_render_controls(self) -> None:
-        """Enable kicad-cli path controls only when 3D render is enabled."""
-        enabled = bool(self.use_3d_render.GetValue())
-        self.kicad_cli_label.Enable(enabled)
-        self.kicad_cli_path_input.Enable(enabled)
-        self.kicad_cli_detect_btn.Enable(enabled)
+        """Placeholder — no controls to toggle for 3D render mode."""
 
     def _sync_advanced_overlay_controls(self) -> None:
         """Disable 2D overlay options while 3D render mode is enabled."""
@@ -1354,18 +1393,6 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         self._sync_advanced_overlay_controls()
         event.Skip()
 
-    def _on_detect_kicad_cli(self, event) -> None:
-        """Auto-detect kicad-cli and populate the path field."""
-        found = _find_kicad_cli(None)
-        if found:
-            self.kicad_cli_path_input.SetValue(found)
-        else:
-            wx.MessageBox(
-                "kicad-cli not found. Please enter the path manually.",
-                "kicad-cli Not Found",
-                wx.OK | wx.ICON_INFORMATION,
-            )
-    
     def _on_save_messages(self, event) -> None:
         """Save diagnostic output messages to a file."""
         messages = self.output_messages.GetValue()
@@ -1440,7 +1467,6 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         include_component_silkscreen = self.include_component_silkscreen.GetValue()
         include_fab_layer = self.include_fab_layer.GetValue()
         use_3d_render = self.use_3d_render.GetValue()
-        kicad_cli_path = self.kicad_cli_path_input.GetValue().strip() or None
         return (
             part_name,
             out_dir,
@@ -1456,7 +1482,6 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
             include_component_silkscreen,
             include_fab_layer,
             use_3d_render,
-            kicad_cli_path,
         )
 
     def _on_generate(self, event) -> None:
@@ -1495,7 +1520,6 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
             include_component_silkscreen,
             include_fab_layer,
             use_3d_render,
-            kicad_cli_path,
         ) = self.get_values()
 
         request = ExportRequest(
@@ -1515,7 +1539,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
             include_component_silkscreen=include_component_silkscreen,
             include_fab_layer=include_fab_layer,
             use_3d_render=use_3d_render,
-            kicad_cli_path=kicad_cli_path,
+            kicad_cli_path="",
         )
         hooks = ExportHooks(
             export_board_to_fritzing_stub=export_board_to_fritzing_stub,
