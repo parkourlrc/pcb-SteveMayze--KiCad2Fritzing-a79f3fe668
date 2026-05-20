@@ -86,6 +86,12 @@ KiCad plugin dialog behavior (current):
 - `Save...` writes diagnostics to a text file for troubleshooting.
 - In 3D render mode, 2D silkscreen overlays are removed before embedding the 3D render to avoid ghosting/double text.
 
+Known rendering caveat (pads/pins):
+- In 3D render mode, pad/pin colours shown in Fritzing can appear different from the colour picker values.
+- This is usually a viewer/compositing effect from embedded 3D imagery and anti-aliasing, not an extra SVG overlay object on top of the pads.
+- The generated `breadboard.svg` can still contain the requested connector pin fill/stroke values even when the on-screen result looks more orange or brighter than expected.
+- If colour fidelity is critical, compare the generated SVG element attributes and test at multiple zoom levels before assuming export data is incorrect.
+
 The current 3D render mode uses KiCad's basic 3D viewer output.
 
 ## KiCad Extension Direction

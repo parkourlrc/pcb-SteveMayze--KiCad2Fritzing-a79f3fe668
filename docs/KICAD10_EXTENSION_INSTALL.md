@@ -62,6 +62,14 @@ This is the recommended method and requires no manual folder copying.
 2. Select **Tools → External Plugins → PCB to Fritzing Part**.
 3. The plugin writes conversion output into a `fritzing-part/` folder alongside the open board file.
 
+### Rendering Caveat (Pads/Pins)
+
+In 3D render mode, pad/pin colours shown in Fritzing can appear different from the colour picker values selected in the plugin.
+
+- This is commonly a display/compositing effect from embedded 3D imagery and anti-aliasing.
+- The generated `breadboard.svg` can still contain the requested connector pin `fill`/`stroke` values even when the on-screen result appears brighter or more orange.
+- If precise colour matching is important, inspect the generated SVG pin attributes and compare at multiple zoom levels.
+
 ---
 
 ## Archive Structure (for reference)
@@ -96,6 +104,7 @@ not in the archive itself (per the KiCad PCM specification).
 | Plugin does not appear in Tools → External Plugins | In PCM uninstall PCB to Fritzing Part, close KiCad, reinstall from `dist/PCB2FritzingPart-pcm.zip`, then restart KiCad |
 | Import error on run | Check the KiCad scripting console (`pcbnew` → View → Scripting Console) for the Python traceback |
 | `pcbnew` module not found | The plugin must be run from inside KiCad; it cannot be executed standalone |
+| Pad/pin colours look wrong in Fritzing | In 3D render mode, this can be a display/compositing artifact even when exported SVG pin `fill`/`stroke` values are correct; see **Rendering Caveat (Pads/Pins)** above |
 | Reveal Plugins folder is empty | Expected for PCM installs in KiCad 10. PCM installs plugin packages under `~/Documents/KiCad/10.0/3rdparty/plugins/<package-id>/`, not in the legacy `scripting/plugins` folder |
 | Still missing after reinstall | Print the plugin discovery log and share it: `cat ~/Documents/KiCad/10.0/3rdparty/plugins/com_github_SteveMayze_pcb2fritzing/pcb2fritzing_plugin_discovery.log` (or replace `SteveMayze` with your own package username if different) |
 | SWIG bindings unavailable | KiCad 10 deprecated SWIG Python bindings; they may not be included or enabled in your KiCad build. Check the log file for `✗ pcbnew import failed` message |
