@@ -1284,6 +1284,12 @@ def _svg_for_view(
             16,
             bounds_mm,
         )
+        if polygons:
+            outline = _project_outline_polygon(polygons[0], bounds, width, height, 16, scale)
+        else:
+            outline = [(6.0, 6.0), (154.0, 6.0), (154.0, 94.0), (6.0, 94.0)]
+        width, height = _tight_canvas_size(outline, (width, height), 16)
+        outline_points = " ".join(f"{x},{y}" for x, y in outline)
         pins = []
         for i, (x, y) in enumerate(projected):
             pins.append(
@@ -1311,7 +1317,7 @@ def _svg_for_view(
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
             f'viewBox="0 0 {width} {height}">'
-            f'<rect x="6" y="6" width="148" height="88" fill="{options["soldermask_color"]}" '
+            f'<polygon id="boardOutline" points="{outline_points}" fill="{options["soldermask_color"]}" '
             'stroke="#607d8b" stroke-width="2"/>'
             + fab_layer_svg
             + silkscreen_svg
