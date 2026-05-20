@@ -593,6 +593,69 @@ def test_write_placeholder_svg_views(tmp_path: Path) -> None:
     assert 'x="47.5" y="53.0"' in breadboard
 
 
+def test_schematic_svg_pins_are_evenly_spaced(tmp_path: Path) -> None:
+    """All connector pins must appear at distinct Y coordinates in the schematic view."""
+    connector_model = {
+        "source_board": "demo.kicad_pcb",
+        "connector_count": 3,
+        "connectors": [
+            {"id": "J1_pad1", "name": "A", "position_mm": {"x": 0.0, "y": 0.0}},
+            {"id": "J1_pad2", "name": "B", "position_mm": {"x": 0.0, "y": 0.1}},
+            {"id": "J1_pad3", "name": "C", "position_mm": {"x": 0.0, "y": 0.2}},
+        ],
+    }
+    write_placeholder_svg_views(connector_model, tmp_path)
+    schematic = (tmp_path / "schematic.svg").read_text(encoding="utf-8")
+
+    import re
+    y_values = [
+        float(m.group(1))
+        for m in re.finditer(r'id="connector\dpin"[^>]*y="([^"]+)"', schematic)
+    ]
+    assert len(y_values) == 3
+    assert len(set(y_values)) == 3, "Schematic pins must be at distinct Y positions"
+
+
+def test_schematic_svg_uses_net_name_as_label(tmp_path: Path) -> None:
+    """Pin labels in the schematic view use meaningful net names."""
+    connector_model = {
+        "source_board": "demo.kicad_pcb",
+        "connector_count": 3,
+        "connectors": [
+            # Meaningful net → use net name directly
+            {"id": "J1_pad1", "name": "P1_1", "net": "VCC"},
+            {"id": "J1_pad2", "name": "P1_2", "net": "GND"},
+            # Auto-generated KiCad net name → fall back to name field
+            {"id": "J1_pad3", "name": "P1_3", "net": "Net-(J1-Pad3)"},
+        ],
+    }
+    write_placeholder_svg_views(connector_model, tmp_path)
+    schematic = (tmp_path / "schematic.svg").read_text(encoding="utf-8")
+
+    assert ">VCC<" in schematic
+    assert ">GND<" in schematic
+    assert ">P1_3<" in schematic
+    # Auto-generated net name itself should not appear as a label
+    assert "Net-(J1-Pad3)" not in schematic
+
+
+def test_schematic_svg_has_all_connector_pin_ids(tmp_path: Path) -> None:
+    """Every connector must have a pin element in the schematic SVG."""
+    connector_model = {
+        "source_board": "demo.kicad_pcb",
+        "connector_count": 5,
+        "connectors": [
+            {"id": f"J1_pad{i}", "name": f"pin{i}", "position_mm": {"x": 0.0, "y": float(i)}}
+            for i in range(5)
+        ],
+    }
+    write_placeholder_svg_views(connector_model, tmp_path)
+    schematic = (tmp_path / "schematic.svg").read_text(encoding="utf-8")
+
+    for i in range(5):
+        assert f'id="connector{i}pin"' in schematic
+
+
 def test_write_placeholder_svg_views_crops_square_board_width(tmp_path: Path) -> None:
     connector_model = {
         "source_board": "demo.kicad_pcb",

@@ -1376,34 +1376,48 @@ def _svg_for_view(
         )
 
     if view_name == "schematic":
-        width, height = 240, max(140, 20 + (connector_count * 18))
-        projected, _, _ = _project_connector_positions(
-            connector_model,
-            width,
-            height,
-            20,
-            bounds_mm,
-        )
-        body_left, body_right = 40, width - 60
+        row_h = 20
+        top_margin = 20
+        height = max(120, top_margin * 2 + connector_count * row_h)
+        width = 260
+        body_left = 60
+        body_right = 185
+        pin_wire_len = 20
+        pin_end_x = body_right + pin_wire_len
+        connectors = connector_model.get("connectors", [])
         pins = []
         wires = []
-        for i, (_, y) in enumerate(projected):
-            pin_x = body_right + 8
+        labels = []
+        for i in range(connector_count):
+            connector = connectors[i] if i < len(connectors) else {}
+            y = round(top_margin + (i + 0.5) * row_h, 3)
+            # Derive display label: use net name when meaningful (not KiCad auto-generated)
+            net_name = connector.get("net", "")
+            if net_name and not net_name.startswith("Net-"):
+                display_label = net_name
+            else:
+                display_label = connector.get("name", f"pin{i + 1}")
             wires.append(
-                f'<line x1="{body_right}" y1="{y}" x2="{pin_x}" y2="{y}" '
+                f'<line x1="{body_right}" y1="{y}" x2="{pin_end_x}" y2="{y}" '
                 'stroke="#000" stroke-width="2"/>'
             )
             pins.append(
-                f'<rect id="connector{i}pin" x="{pin_x}" y="{round(y - 3, 3)}" '
+                f'<rect id="connector{i}pin" x="{pin_end_x}" y="{round(y - 3, 3)}" '
                 'width="6" height="6" fill="#000"/>'
+            )
+            labels.append(
+                f'<text x="{body_right - 4}" y="{round(y + 3.5, 3)}" '
+                f'text-anchor="end" font-size="9" font-family="sans-serif" fill="#000">'
+                f'{escape(display_label)}</text>'
             )
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
             f'viewBox="0 0 {width} {height}">'
-            f'<rect x="{body_left}" y="12" width="{body_right - body_left}" '
-            f'height="{height - 24}" fill="none" stroke="#000" stroke-width="2"/>'
+            f'<rect x="{body_left}" y="10" width="{body_right - body_left}" '
+            f'height="{height - 20}" fill="none" stroke="#000" stroke-width="2"/>'
             + "".join(wires)
             + "".join(pins)
+            + "".join(labels)
             + '</svg>'
         )
 
