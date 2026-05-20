@@ -137,6 +137,9 @@ dmypy.json
 *.code-workspace
 .vscode/
 
+# k2f temporary render directories (created by plugin, should always be cleaned up)
+_k2f_tmp_*/
+
 # KiCad local/project transient files (scoped to references/kicad-projects only)
 # Keep core sources tracked: *.kicad_pro, *.kicad_pcb, *.kicad_sch
 references/kicad-projects/**/*.kicad_prl
