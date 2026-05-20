@@ -1088,7 +1088,8 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         self.board_path = board_path
         self.board = board
         self.project_dir = board_path.parent.resolve()
-        
+        saved = self._load_settings()
+
         # Panel setup
         panel = wx.Panel(self)
         sizer = wx.BoxSizer(wx.VERTICAL)
@@ -1108,7 +1109,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         dir_label = wx.StaticText(panel, label="Output Directory:")
         self.dir_input = wx.TextCtrl(
             panel,
-            value=_dir_default,
+            value=saved.get("output_dir", _dir_default),
             size=(350, -1)
         )
         browse_icon = wx.ArtProvider.GetBitmap(wx.ART_FOLDER_OPEN, wx.ART_BUTTON, (16, 16))
@@ -1140,7 +1141,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         part_label = wx.StaticText(panel, label="Part Name:")
         self.part_name_input = wx.TextCtrl(
             panel,
-            value=board_path.stem,
+            value=saved.get("part_name", board_path.stem),
             size=(400, -1)
         )
         part_sizer = wx.BoxSizer(wx.HORIZONTAL)
@@ -1153,13 +1154,13 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         family_label = wx.StaticText(panel, label="Part Family:")
         self.part_family_input = wx.TextCtrl(
             panel,
-            value="KiCad2Fritzing Generated",
+            value=saved.get("part_family", "KiCad2Fritzing Generated"),
             size=(230, -1),
         )
         type_label = wx.StaticText(panel, label="Part Type:")
         self.part_type_input = wx.TextCtrl(
             panel,
-            value="Custom PCB",
+            value=saved.get("part_type", "Custom PCB"),
             size=(190, -1),
         )
         metadata_sizer.Add(family_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
@@ -1171,13 +1172,13 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         # Render colors – 2×2 grid (label, picker, label, picker) to keep row width manageable
         color_sizer = wx.FlexGridSizer(rows=2, cols=4, vgap=8, hgap=8)
         soldermask_label = wx.StaticText(panel, label="Soldermask color:")
-        self.soldermask_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#2b5f82"))
+        self.soldermask_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour(saved.get("soldermask_color", "#2b5f82")))
         self.silkscreen_color_label = wx.StaticText(panel, label="Silkscreen color:")
-        self.silkscreen_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#f5f5f5"))
+        self.silkscreen_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour(saved.get("silkscreen_color", "#f5f5f5")))
         annular_label = wx.StaticText(panel, label="Annular color:")
-        self.annular_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#ffb300"))
+        self.annular_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour(saved.get("annular_color", "#ffb300")))
         hole_label = wx.StaticText(panel, label="Hole color:")
-        self.hole_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour("#d84315"))
+        self.hole_color_input = wx.ColourPickerCtrl(panel, colour=wx.Colour(saved.get("hole_color", "#d84315")))
         # Row 1: Soldermask | picker | Silkscreen | picker
         color_sizer.Add(soldermask_label, 0, wx.ALIGN_CENTER_VERTICAL)
         color_sizer.Add(self.soldermask_color_input, 0, wx.ALIGN_CENTER_VERTICAL)
@@ -1192,7 +1193,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
 
         # Pad/Pin scaling (moved up to after color pickers)
         pad_scale_label = wx.StaticText(panel, label="Pad/Pin Scaling:")
-        self.pad_scale_input = wx.TextCtrl(panel, value="0.75", size=(120, -1))
+        self.pad_scale_input = wx.TextCtrl(panel, value=saved.get("pad_scale", "0.75"), size=(120, -1))
         pad_scale_sizer = wx.BoxSizer(wx.HORIZONTAL)
         pad_scale_sizer.Add(pad_scale_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
         pad_scale_sizer.Add(self.pad_scale_input, 0)
@@ -1203,7 +1204,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
             panel,
             label="3D render (requires kicad-cli)",
         )
-        self.use_3d_render.SetValue(True)
+        self.use_3d_render.SetValue(bool(saved.get("use_3d_render", True)))
         self.use_3d_render.Bind(wx.EVT_CHECKBOX, self._on_3d_render_toggle)
         sizer.Add(self.use_3d_render, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
 
@@ -1222,14 +1223,14 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
             panel,
             label="Include component footprint outlines and labels (F.SilkS)",
         )
-        self.include_component_silkscreen.SetValue(False)
+        self.include_component_silkscreen.SetValue(bool(saved.get("include_component_silkscreen", False)))
         silkscreen_sizer.Add(self.include_component_silkscreen, 0, wx.BOTTOM, 4)
 
         self.include_fab_layer = wx.CheckBox(
             panel,
             label="Include component body layer (F.Fab)",
         )
-        self.include_fab_layer.SetValue(False)
+        self.include_fab_layer.SetValue(bool(saved.get("include_fab_layer", False)))
         silkscreen_sizer.Add(self.include_fab_layer, 0, wx.BOTTOM, 8)
 
         sizer.Add(silkscreen_sizer, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
@@ -1239,7 +1240,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
             panel,
             label="Use KiCad-native silkscreen overlay (recommended)",
         )
-        self.use_kicad_native_overlay.SetValue(True)
+        self.use_kicad_native_overlay.SetValue(bool(saved.get("use_kicad_native_overlay", True)))
         self.use_kicad_native_overlay.Bind(wx.EVT_CHECKBOX, self._on_native_overlay_toggle)
         sizer.Add(self.use_kicad_native_overlay, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
         
@@ -1248,7 +1249,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         # Text Scaling
         scale_label = wx.StaticText(panel, label="Text scaling (custom renderer only):")
         self.scale_label = scale_label
-        self.scale_input = wx.TextCtrl(panel, value="1.15", size=(400, -1))
+        self.scale_input = wx.TextCtrl(panel, value=saved.get("text_scale", "1.15"), size=(400, -1))
         scale_sizer = wx.BoxSizer(wx.HORIZONTAL)
         scale_sizer.Add(scale_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
         scale_sizer.Add(self.scale_input, 1, wx.EXPAND)
@@ -1290,6 +1291,44 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         
         panel.SetSizer(sizer)
     
+    def _settings_path(self) -> Path:
+        """Return the per-project settings file path."""
+        return self.project_dir / "k2f_settings.json"
+
+    def _load_settings(self) -> dict:
+        """Load persisted settings from the project directory, or return empty dict."""
+        try:
+            return json.loads(self._settings_path().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def _save_settings(self) -> None:
+        """Persist current dialog values to k2f_settings.json in the project directory."""
+        def _colour_hex(picker) -> str:
+            c = picker.GetColour()
+            return "#{:02x}{:02x}{:02x}".format(c.Red(), c.Green(), c.Blue())
+
+        settings = {
+            "output_dir": self.dir_input.GetValue(),
+            "part_name": self.part_name_input.GetValue().strip(),
+            "part_family": self.part_family_input.GetValue().strip(),
+            "part_type": self.part_type_input.GetValue().strip(),
+            "soldermask_color": _colour_hex(self.soldermask_color_input),
+            "silkscreen_color": _colour_hex(self.silkscreen_color_input),
+            "annular_color": _colour_hex(self.annular_color_input),
+            "hole_color": _colour_hex(self.hole_color_input),
+            "pad_scale": self.pad_scale_input.GetValue(),
+            "use_3d_render": self.use_3d_render.GetValue(),
+            "include_component_silkscreen": self.include_component_silkscreen.GetValue(),
+            "include_fab_layer": self.include_fab_layer.GetValue(),
+            "use_kicad_native_overlay": self.use_kicad_native_overlay.GetValue(),
+            "text_scale": self.scale_input.GetValue(),
+        }
+        try:
+            self._settings_path().write_text(json.dumps(settings, indent=2), encoding="utf-8")
+        except OSError:
+            pass  # Non-fatal — skip persistence if the project dir isn't writable
+
     def _on_browse(self, event) -> None:
         """Handle browse button click."""
         current_path = self._resolve_output_dir(self.dir_input.GetValue())
@@ -1500,6 +1539,7 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
 
     def _run_export(self) -> None:
         """Execute the full export pipeline and log diagnostics to the output panel."""
+        self._save_settings()
         ctx = resolve_runtime_context()
         self.append_message("--- Runtime diagnostics ---")
         for line in diagnose_runtime():
