@@ -250,6 +250,69 @@ _PLUGIN_ENTRY = "\n".join(
     ]
 )
 
+# IPC action entrypoint written into plugins/ for KiCad 10.99+ (SWIG removed).
+# KiCad launches this script directly when the toolbar action is triggered.
+_IPC_PLUGIN_ENTRY = "\n".join(
+    [
+        '"""KiCad IPC action entrypoint for PCB to Fritzing Part (PCM-installed)."""',
+        "from __future__ import annotations",
+        "",
+        "import sys",
+        "from pathlib import Path",
+        "",
+        "# Make the sibling pcb2fritzing package importable when run as IPC subprocess.",
+        "_plugins_dir = Path(__file__).parent",
+        "if str(_plugins_dir) not in sys.path:",
+        "    sys.path.insert(0, str(_plugins_dir))",
+        "",
+        'if __name__ == "__main__":',
+        "    from pcb2fritzing.kicad.runtime_adapter import resolve_runtime_context, WX as wx",
+        "    from pcb2fritzing.kicad.plugin import launch_plugin_from_context",
+        "",
+        "    context = resolve_runtime_context()",
+        "    if context.board_path is None:",
+        '        raise SystemExit("PCB to Fritzing Part: no board loaded")',
+        "",
+        "    # IPC plugins run as a subprocess; create a wx.App before showing dialogs.",
+        "    if wx is not None:",
+        "        _app = wx.App()",
+        "    launch_plugin_from_context(context.board_path)",
+    ]
+)
+
+# Declared Python dependencies for the plugin virtual environment (IPC runtime).
+# KiCad installs these into the plugin's venv before running the action.
+_PLUGIN_REQUIREMENTS = "kicad-python>=0.6.0\nPillow>=9.0\n"
+
+
+def _build_ipc_plugin_json(
+    toolbar_light_icon_path: Path,
+    toolbar_dark_icon_path: Path,
+) -> dict:
+    """Return the plugin.json dict for the IPC action plugin manifest."""
+    action: dict = {
+        "identifier": "export-to-fritzing",
+        "name": "PCB to Fritzing Part",
+        "description": "Export current KiCad PCB into Fritzing starter assets",
+        "show-button": True,
+        "scopes": ["pcb"],
+        "entrypoint": "pcb2fritzing_ipc_action.py",
+    }
+    _icon_rel_light = "pcb2fritzing/kicad/assets/icons/toolbar/" + toolbar_light_icon_path.name
+    _icon_rel_dark = "pcb2fritzing/kicad/assets/icons/toolbar/" + toolbar_dark_icon_path.name
+    if toolbar_light_icon_path.exists():
+        action["icons-light"] = [_icon_rel_light]
+    if toolbar_dark_icon_path.exists():
+        action["icons-dark"] = [_icon_rel_dark]
+    return {
+        "$schema": "https://go.kicad.org/api/schemas/v1",
+        "identifier": f"com.github.{_USERNAME}.pcb2fritzing",
+        "name": "PCB to Fritzing Part",
+        "description": "Export KiCad PCB layouts to Fritzing part assets.",
+        "runtime": {"type": "python"},
+        "actions": [action],
+    }
+
 
 _COPY_SKIP_DIRS = {"__pycache__"}
 _COPY_SKIP_SUFFIXES = (".pyc", ".code-workspace")
@@ -379,6 +442,17 @@ def main() -> int:
     (plugins_dir / "__init__.py").write_text(_PLUGIN_ENTRY, encoding="utf-8")
     # Use lowercase action filename for stable behavior across platforms.
     (plugins_dir / "pcb2fritzing_action.py").write_text(_PLUGIN_ENTRY, encoding="utf-8")
+    # IPC entrypoint: KiCad 10.99+ (SWIG removed) launches this script directly.
+    (plugins_dir / "pcb2fritzing_ipc_action.py").write_text(_IPC_PLUGIN_ENTRY, encoding="utf-8")
+    # plugin.json: IPC action manifest required for the plugin to appear in
+    # Tools → External Plugins when KiCad's SWIG runtime is absent.
+    ipc_plugin_json = _build_ipc_plugin_json(src_toolbar_light_icon, src_toolbar_dark_icon)
+    (plugins_dir / "plugin.json").write_text(
+        json.dumps(ipc_plugin_json, indent=4, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    # requirements.txt: KiCad creates a venv per IPC plugin and pip-installs these.
+    (plugins_dir / "requirements.txt").write_text(_PLUGIN_REQUIREMENTS, encoding="utf-8")
     _copy_package(src_pkg, plugins_dir / "pcb2fritzing")
 
     # resources/ – optional PCM catalog icon (64x64 recommended)

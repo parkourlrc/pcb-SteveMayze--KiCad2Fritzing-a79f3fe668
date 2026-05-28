@@ -691,19 +691,36 @@ def _create_temp_board_for_render(
     return (tmp_path, tmp_dir)
 
 
+def _kicad_version_sort_key(name: str) -> tuple:
+    """Numeric sort key for a KiCad installation directory name.
+
+    Converts names like '10.99', '10.0', '9.0' into comparable int tuples so
+    that the newest version is naturally sorted last (and first when reversed).
+    Non-numeric names sort before any versioned directory.
+    """
+    parts = re.findall(r"\d+", name)
+    return tuple(int(p) for p in parts) if parts else (0,)
+
+
 def _find_kicad_cli(override: str | None) -> str | None:
     """Locate the kicad-cli executable, returning its path or None.
 
     Discovery order:
     1. Explicit override path (CLI --kicad-cli-path flag).
-    2. Via pcbnew module location — most reliable inside a live KiCad plugin
-       because pcbnew.pyd/.so lives next to kicad-cli in the same install tree.
-    3. Via sys.executable parent — works when KiCad bundles its own Python
-       interpreter (common on Windows and macOS app bundles).
-    4. Platform-specific hardcoded installation paths.
+    2. Via pcbnew module location — only when NOT running as an IPC subprocess.
+       When KICAD_API_SOCKET is set KiCad has launched this code as an IPC
+       plugin; any importable pcbnew then belongs to a co-installed KiCad (e.g.
+       KiCad 9 alongside a 10+ nightly) and would resolve to the wrong version.
+    3. Via sys.executable parent chain — works when KiCad bundles its own
+       Python interpreter (common on Windows and macOS app bundles).
+    4. Platform-specific installation path scan.
+       On Windows all subdirectories of %ProgramFiles%\\KiCad\\ are probed,
+       sorted newest-first by version number, so any version (including nightly
+       builds like 10.99 or 11.0) is found without hardcoding.
     5. PATH lookup via shutil.which (reliable on Linux; catches any install
        that added KiCad to PATH).
     """
+    import os
     import platform
     import sys
 
@@ -715,41 +732,63 @@ def _find_kicad_cli(override: str | None) -> str | None:
 
     _cli_names = ("kicad-cli.exe", "kicad-cli")
 
-    # 1. Derive from the pcbnew module path (most reliable inside KiCad itself)
-    try:
-        import pcbnew  # noqa: PLC0415 — only available inside KiCad
-        pcbnew_file = Path(getattr(pcbnew, "__file__", "") or "")
-        if pcbnew_file.name:
-            for parent in list(pcbnew_file.parents)[:6]:
-                for cli_name in _cli_names:
-                    c = parent / cli_name
-                    if c.is_file():
-                        return str(c)
-                # Windows layout: pcbnew.pyd in bin/Lib/site-packages/,
-                # kicad-cli.exe in bin/
-                for cli_name in _cli_names:
-                    c = parent / "bin" / cli_name
-                    if c.is_file():
-                        return str(c)
-    except ImportError:
-        pass
+    # In IPC mode KiCad sets KICAD_API_SOCKET before spawning the plugin
+    # subprocess.  When it is present we skip the pcbnew-based probe because
+    # pcbnew may be importable from a *different* KiCad installation (e.g.
+    # KiCad 9 SWIG bindings installed system-wide) and would point kicad-cli
+    # at the wrong version.
+    _ipc_mode = bool(os.environ.get("KICAD_API_SOCKET"))
 
-    # 2. Derive from the running Python interpreter (KiCad's bundled Python)
-    exe_dir = Path(sys.executable).parent
-    for cli_name in _cli_names:
-        c = exe_dir / cli_name
-        if c.is_file():
-            return str(c)
+    # 1. Derive from the pcbnew module path (most reliable inside SWIG KiCad)
+    if not _ipc_mode:
+        try:
+            import pcbnew  # noqa: PLC0415 — only available inside KiCad
+            pcbnew_file = Path(getattr(pcbnew, "__file__", "") or "")
+            if pcbnew_file.name:
+                for parent in list(pcbnew_file.parents)[:6]:
+                    for cli_name in _cli_names:
+                        c = parent / cli_name
+                        if c.is_file():
+                            return str(c)
+                    # Windows layout: pcbnew.pyd in bin/Lib/site-packages/,
+                    # kicad-cli.exe in bin/
+                    for cli_name in _cli_names:
+                        c = parent / "bin" / cli_name
+                        if c.is_file():
+                            return str(c)
+        except ImportError:
+            pass
 
-    # 3. Platform-specific hardcoded installation paths
-    system = platform.system()
-    if system == "Windows":
-        import os
-        prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-        for version in ("10.0", "9.0", "8.0", "7.0"):
-            c = prog_files / "KiCad" / version / "bin" / "kicad-cli.exe"
+    # 2. Derive from the running Python interpreter (KiCad's bundled Python).
+    # Walk up a few levels to handle venv layouts where sys.executable is in a
+    # Scripts/ subdirectory several hops away from the install root.
+    exe_path = Path(sys.executable).resolve()
+    for parent in [exe_path.parent] + list(exe_path.parents)[:5]:
+        for cli_name in _cli_names:
+            c = parent / cli_name
             if c.is_file():
                 return str(c)
+            c = parent / "bin" / cli_name
+            if c.is_file():
+                return str(c)
+
+    # 3. Platform-specific installation path scan
+    system = platform.system()
+    if system == "Windows":
+        prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        kicad_root = prog_files / "KiCad"
+        if kicad_root.is_dir():
+            # Probe all installed versions, newest first, so nightly builds
+            # (e.g. 10.99, 11.0) are checked before older stable releases.
+            candidates = sorted(
+                (p for p in kicad_root.iterdir() if p.is_dir()),
+                key=lambda p: _kicad_version_sort_key(p.name),
+                reverse=True,
+            )
+            for candidate in candidates:
+                c = candidate / "bin" / "kicad-cli.exe"
+                if c.is_file():
+                    return str(c)
     elif system == "Darwin":
         for path_str in (
             "/Applications/KiCad-10.01/KiCad.app/Contents/MacOS/kicad-cli",
