@@ -94,6 +94,8 @@ Known rendering caveat (pads/pins):
 
 The current 3D render mode uses KiCad's basic 3D viewer output.
 
+> **Performance note:** Generating the Fritzing part with 3D render enabled can take a significant amount of time — typically 30–90 seconds or more depending on board complexity, hardware, and whether KiCad's 3D model cache is warm. This is expected behaviour; the plugin is waiting for `kicad-cli` to complete a full 3D render. If the export dialog appears unresponsive during this step, allow it time to finish before assuming it has stalled.
+
 ## KiCad Extension Direction
 
 The Action Plugin scaffold is available in `src/pcb2fritzing/kicad/plugin.py`.
@@ -130,8 +132,9 @@ cp scripts/build_config.json.example scripts/build_config.json
 - `author_name`: Your full name (displayed in KiCad plugin metadata)
 - `contact_web`: Your contact URL (e.g., GitHub project page)
 - `release_status`: Plugin status (`"development"` or `"stable"`)
-- `kicad_version`: Minimum KiCad version (e.g., `"10.0"`)
-- `runtime`: Runtime requirement (typically `"swig"`)
+- `kicad_version`: Minimum KiCad version — also controls which runtime is packaged:
+  - `< 11.0` → SWIG-only package (KiCad 10 ActionPlugin)
+  - `>= 11.0` → IPC-only package (KiCad 11+ IPC action with `plugin.json`)
 - `release_asset_name`: Release asset filename (defaults to `PCB2FritzingPart-pcm.zip`)
 - `tags`: Plugin category tags
 - `platforms`: Supported platforms (`["linux", "macos", "windows"]`)

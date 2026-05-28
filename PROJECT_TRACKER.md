@@ -44,6 +44,7 @@
 - Added render-option controls for soldermask/silkscreen color and pad scaling in plugin dialog; these are now part of the completed 3D render workflow.
 - Added Fritzing metadata safeguards: generated `.fzp` now includes non-empty `family` and `type` properties.
 - Added plugin dialog controls for user-defined Part Family and Part Type with defaults.
+- Resolved duplicate toolbar button issue on Windows KiCad 10.x caused by bundling both SWIG and IPC artefacts in the same PCM archive. Build-time runtime selection now driven by `kicad_version` in `build_config.json`: `< 11.0` produces a SWIG-only package, `>= 11.0` produces an IPC-only package.
 
 ### Test and Validation Coverage
 
@@ -65,7 +66,7 @@
 | KiCad-native SVG plotting investigation and plugin overlay path | Done | Investigation completed and integration path implemented in plugin flow. |
 | Plugin UX improvements (output dir handling, metadata, render controls, diagnostics) | Done | Primary UX improvements delivered; render follow-up work is complete. |
 | Cross-tool compatibility hardening on real boards | In Progress | Active focus for iterative fixes and guardrail test expansion. |
-| SWIG -> IPC migration planning and execution | Open | Planned; no full adapter/execution migration merged yet. |
+| SWIG -> IPC migration planning and execution | Done | Build-time selection via `kicad_version` in `build_config.json`: `< 11.0` → SWIG-only package, `>= 11.0` → IPC-only package. Resolves duplicate toolbar button issue on Windows KiCad 10.x. |
 | CI on push/PR | Open | No GitHub Actions workflow currently present. |
 
 ## In Progress
@@ -81,6 +82,7 @@
 - Add optional CLI flags for `--part-family` and `--part-type` parity with plugin dialog metadata controls.
 - Add round-trip checks using Fritzing import/export where practical.
 - Add tests around plugin behavior and end-to-end integration flow.
+- **Investigate 3D render performance**: generating a Fritzing part with 3D render enabled can take 30–90+ seconds. Identify whether the bottleneck is `kicad-cli` startup, 3D model cache cold-start, or the render pipeline itself, and evaluate options such as caching, background execution, or progress feedback in the plugin dialog. See also the user-facing note already added to the README.
 - Plan migration away from deprecated KiCad SWIG Python bindings to the supported IPC plugin framework:
 	- inventory current SWIG-dependent code paths in plugin/export flow,
 	- design an IPC-backed adapter layer to preserve current CLI/plugin behavior,
