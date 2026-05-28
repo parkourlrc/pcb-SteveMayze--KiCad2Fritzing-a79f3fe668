@@ -711,13 +711,26 @@ def _find_kicad_cli(override: str | None) -> str | None:
        When KICAD_API_SOCKET is set KiCad has launched this code as an IPC
        plugin; any importable pcbnew then belongs to a co-installed KiCad (e.g.
        KiCad 9 alongside a 10+ nightly) and would resolve to the wrong version.
-    3. Via sys.executable parent chain — works when KiCad bundles its own
-       Python interpreter (common on Windows and macOS app bundles).
-    4. Platform-specific installation path scan.
-       On Windows all subdirectories of %ProgramFiles%\\KiCad\\ are probed,
-       sorted newest-first by version number, so any version (including nightly
-       builds like 10.99 or 11.0) is found without hardcoding.
-    5. PATH lookup via shutil.which (reliable on Linux; catches any install
+    3. Via sys.executable parent chain (non-IPC mode only) — works when KiCad
+       bundles its own Python interpreter (common on Windows and macOS app
+       bundles).  Skipped in IPC mode because sys.executable may belong to a
+       co-installed KiCad (e.g. KiCad 10.01's Python is on the path because
+       it has SWIG pcbnew) and would resolve to the wrong kicad-cli.  On macOS
+       the walk is 8 levels deep and also probes parent/MacOS/ to reach
+       kicad-cli inside Contents/MacOS/ of the .app bundle.
+    4. KICAD_DATA env-var walk (IPC mode only) — KiCad sets KICAD_DATA to its
+       data directory (e.g. …/KiCad.app/Contents/SharedSupport on macOS or
+       …\\KiCad\\X.Y\\share\\kicad on Windows).  Walking up from that path
+       reaches the installation root of the *currently running* KiCad without
+       relying on Python's location inside the bundle.
+    5. Platform-specific installation path scan (last resort for non-IPC
+       contexts where the running KiCad cannot be identified from the process
+       environment).  On Windows all subdirectories of %ProgramFiles%\\KiCad\\
+       are probed; on macOS all KiCad* entries under /Applications/ are probed.
+       Both platforms sort newest-first by version number; when no KiCad is
+       actually running (e.g. standalone CLI) the newest install is a
+       reasonable default.
+    6. PATH lookup via shutil.which (reliable on Linux; catches any install
        that added KiCad to PATH).
     """
     import os
@@ -738,6 +751,7 @@ def _find_kicad_cli(override: str | None) -> str | None:
     # KiCad 9 SWIG bindings installed system-wide) and would point kicad-cli
     # at the wrong version.
     _ipc_mode = bool(os.environ.get("KICAD_API_SOCKET"))
+    system = platform.system()
 
     # 1. Derive from the pcbnew module path (most reliable inside SWIG KiCad)
     if not _ipc_mode:
@@ -760,20 +774,63 @@ def _find_kicad_cli(override: str | None) -> str | None:
             pass
 
     # 2. Derive from the running Python interpreter (KiCad's bundled Python).
-    # Walk up a few levels to handle venv layouts where sys.executable is in a
-    # Scripts/ subdirectory several hops away from the install root.
-    exe_path = Path(sys.executable).resolve()
-    for parent in [exe_path.parent] + list(exe_path.parents)[:5]:
-        for cli_name in _cli_names:
-            c = parent / cli_name
-            if c.is_file():
-                return str(c)
-            c = parent / "bin" / cli_name
-            if c.is_file():
-                return str(c)
+    # Walk up several levels to handle venv layouts where sys.executable sits
+    # in a Scripts/ subdirectory far from the install root.  On macOS, KiCad's
+    # Python lives deep inside the .app bundle:
+    #   KiCad.app/Contents/Frameworks/Python.framework/Versions/X.Y/bin/
+    # Walking 8 levels from there reaches Contents/, and checking parent/MacOS/
+    # then finds kicad-cli in Contents/MacOS/ for the exact running install.
+    #
+    # Skipped in IPC mode for the same reason step 1 is skipped: sys.executable
+    # in an IPC subprocess is whatever Python was on the system path (often
+    # KiCad 9/10.01's bundled Python if SWIG pcbnew is importable), which is
+    # NOT the Python of the currently running KiCad IPC server and would
+    # resolve kicad-cli to the wrong installation.
+    if not _ipc_mode:
+        exe_path = Path(sys.executable).resolve()
+        for parent in [exe_path.parent] + list(exe_path.parents)[:8]:
+            for cli_name in _cli_names:
+                c = parent / cli_name
+                if c.is_file():
+                    return str(c)
+                c = parent / "bin" / cli_name
+                if c.is_file():
+                    return str(c)
+                if system == "Darwin":
+                    c = parent / "MacOS" / cli_name
+                    if c.is_file():
+                        return str(c)
 
-    # 3. Platform-specific installation path scan
-    system = platform.system()
+    # 2.5. In IPC mode, walk up from KICAD_DATA (and similar env vars) to find
+    # the installation root of the *currently running* KiCad.  KiCad sets
+    # KICAD_DATA to its data directory (e.g. …/KiCad.app/Contents/SharedSupport
+    # on macOS; …\KiCad\X.Y\share\kicad on Windows).  Traversing up from there
+    # is version-precise and cross-platform, and is not fooled by other KiCad
+    # versions installed on the same machine.
+    if _ipc_mode:
+        for env_var in ("KICAD_DATA", "KICAD_TEMPLATE_DIR", "KICAD_SYMBOL_DIR", "KICAD_FOOTPRINT_DIR"):
+            env_val = os.environ.get(env_var, "")
+            if not env_val:
+                continue
+            env_p = Path(env_val).resolve()
+            for parent in list(env_p.parents)[:10]:
+                for cli_name in _cli_names:
+                    c = parent / cli_name
+                    if c.is_file():
+                        return str(c)
+                    c = parent / "bin" / cli_name
+                    if c.is_file():
+                        return str(c)
+                    if system == "Darwin":
+                        c = parent / "MacOS" / cli_name
+                        if c.is_file():
+                            return str(c)
+
+    # 3. Platform-specific installation path scan — last resort.
+    # Steps 1–2.5 should have resolved the correct install when KiCad is
+    # actually running (IPC or SWIG mode).  This scan is mainly useful for
+    # standalone CLI use (no KiCad process), where "newest installed" is a
+    # reasonable fallback.  It does NOT attempt to match the running version.
     if system == "Windows":
         prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
         kicad_root = prog_files / "KiCad"
@@ -790,14 +847,29 @@ def _find_kicad_cli(override: str | None) -> str | None:
                 if c.is_file():
                     return str(c)
     elif system == "Darwin":
-        for path_str in (
-            "/Applications/KiCad-10.01/KiCad.app/Contents/MacOS/kicad-cli",
-            "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-        ):
-            if Path(path_str).is_file():
-                return path_str
+        # Scan /Applications/ for all KiCad* entries, newest-first, so
+        # nightly/dev builds (e.g. KiCad-10.99) are preferred over older
+        # stable releases (e.g. KiCad-10.01) without hardcoding versions.
+        apps_dir = Path("/Applications")
+        if apps_dir.is_dir():
+            candidates = sorted(
+                (p for p in apps_dir.iterdir() if p.name.startswith("KiCad")),
+                key=lambda p: _kicad_version_sort_key(p.name),
+                reverse=True,
+            )
+            for candidate in candidates:
+                if not candidate.is_dir():
+                    continue
+                if candidate.suffix == ".app":
+                    # e.g. /Applications/KiCad.app
+                    c = candidate / "Contents" / "MacOS" / "kicad-cli"
+                else:
+                    # e.g. /Applications/KiCad-10.99/ containing KiCad.app
+                    c = candidate / "KiCad.app" / "Contents" / "MacOS" / "kicad-cli"
+                if c.is_file():
+                    return str(c)
 
-    # 4. PATH lookup — reliable on Linux and any install that added KiCad to PATH
+    # 6. PATH lookup — reliable on Linux and any install that added KiCad to PATH
     return shutil.which("kicad-cli")
 
 
