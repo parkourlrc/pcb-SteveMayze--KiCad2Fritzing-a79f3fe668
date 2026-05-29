@@ -15,20 +15,16 @@ A KiCad Action Plugin (and CLI utility) for generating Fritzing-compatible part 
 This project is aimed at making documentation easier by converting KiCad board information into a Fritzing part that can be dropped into wiring diagrams.
 
 Current status:
-- Python package scaffold and CLI entry point are in place.
-- Initial KiCad Action Plugin skeleton exists.
-- Initial KiCad PCB parser extracts nets, footprints, and pads into an intermediate model.
-- Starter connector mapping generates a Fritzing-oriented connector model.
-- Connector extraction is currently focused on **pin header footprints** (first production-ready scope).
-- Connector labels currently prefer explicit pin/net names, then fall back to reference-based names like `P1_1`.
-- Minimal `.fzp` part generation is implemented from connector model data.
-- SVG view generation uses parsed connector coordinates from the board model.
-- Board outline is extracted from KiCad `Edge.Cuts` and used in generated SVG board shapes.
-- Supported Edge.Cuts primitives now include `gr_rect`, `gr_line`, `gr_poly`, and `gr_arc`.
+- KiCad PCB parser extracts nets, footprints, pads, and board outline into an intermediate model.
+- Connector mapping generates a Fritzing-oriented connector model (pin header footprints).
+- Connector labels prefer explicit pin/net names, falling back to reference-based names like `P1_1`.
+- `.fzp` part generation, SVG view generation, and `.fzpz` packaging are fully implemented.
+- Board outline (`Edge.Cuts`) supports `gr_rect`, `gr_line`, `gr_poly`, and `gr_arc` primitives.
 - Artifact consistency validation checks connector IDs across generated files.
 - **Generated `.fzpz` packages** are ready for import directly into Fritzing.
-- Generated `.fzp` metadata now includes non-empty `family` and `type` properties (required by Fritzing local parts indexing).
+- Generated `.fzp` metadata includes non-empty `family` and `type` properties (required by Fritzing local parts indexing).
 - KiCad plugin dialog exposes user-editable **Part Family** and **Part Type** fields with safe defaults.
+- **KiCad IPC plugin** is fully operational: toolbar button registered via `plugin.json`, compatible with KiCad 10.0.1+ and 11.0+.
 - Reference artifacts are organized under `references/`.
 
 ## Repository Layout
@@ -96,14 +92,13 @@ The current 3D render mode uses KiCad's basic 3D viewer output.
 
 > **Performance note:** Generating the Fritzing part with 3D render enabled can take a significant amount of time — typically 30–90 seconds or more depending on board complexity, hardware, and whether KiCad's 3D model cache is warm. This is expected behaviour; the plugin is waiting for `kicad-cli` to complete a full 3D render. If the export dialog appears unresponsive during this step, allow it time to finish before assuming it has stalled.
 
-## KiCad Extension Direction
+## KiCad Plugin
 
-The Action Plugin scaffold is available in `src/pcb2fritzing/kicad/plugin.py`.
+The plugin runs from the KiCad PCB Editor toolbar button. It reads the current open board and emits Fritzing artifacts to the selected output directory.
 
-Planned behavior:
-- Run from KiCad PCB Editor.
-- Read current open board.
-- Emit starter Fritzing artifacts next to the board file.
+The plugin uses the KiCad IPC API (`plugin.json` manifest, `kicad-python` client) and is compatible with KiCad 10.0.1 and later. The SWIG Python bindings are not used.
+
+> **Note:** `Tools → External Plugins` in KiCad 10.x is populated only by SWIG ActionPlugin registrations. The IPC toolbar button is the sole entry point for this plugin; it does not appear in that menu.
 
 ## KiCad 10 Extension Packaging And Install
 
@@ -124,7 +119,7 @@ Before building a release, copy `scripts/build_config.json.example` to `scripts/
 
 ```bash
 cp scripts/build_config.json.example scripts/build_config.json
-# Edit scripts/build_config.json with your username, author, runtime, and platform metadata.
+# Edit scripts/build_config.json with your username, author, and platform metadata.
 ```
 
 **Important:** Configurable fields in `build_config.json`:
@@ -164,8 +159,10 @@ KiCad PCM requires versions to match the schema: `^\d{1,4}(\.\d{1,4}(\.\d{1,6})?
 
 The build script validates version format on every build and will fail with a helpful error if the format is incorrect.
 
-Install path on macOS for KiCad 10 Action Plugins:
-- `~/Library/Application Support/kicad/10.0/scripting/plugins`
+Install the plugin via KiCad's Plugin and Content Manager (PCM): `Manage` → `Install from File…` and select the `.zip`.
+
+Install path on macOS (PCM managed):
+- `~/Library/Application Support/kicad/10.0/3rdparty/plugins/`
 
 Detailed install steps are in:
 - `docs/KICAD10_EXTENSION_INSTALL.md`
@@ -180,7 +177,6 @@ Detailed install steps are in:
 - Add CLI parity flags for plugin metadata controls (`--part-family`, `--part-type`).
 - Add round-trip checks using Fritzing import/export where practical.
 - Expand plugin behavior and end-to-end integration tests.
-- Plan and execute migration from deprecated KiCad SWIG bindings to the supported IPC plugin framework.
 - Add CI to run tests automatically on push/PR.
 
 ## Testing

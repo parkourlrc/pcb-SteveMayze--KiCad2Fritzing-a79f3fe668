@@ -58,7 +58,7 @@
 - Keep stabilizing cross-tool compatibility (KiCad export -> Fritzing import) with guardrail tests and small iterative UX fixes.
 - 3D render investigation is complete.
 
-## Status Board (Reconciled 2026-05-14)
+## Status Board (Reconciled 2026-05-29)
 
 | Workstream | Status | Notes |
 | --- | --- | --- |
@@ -83,10 +83,6 @@
 - Add round-trip checks using Fritzing import/export where practical.
 - Add tests around plugin behavior and end-to-end integration flow.
 - **Investigate 3D render performance**: generating a Fritzing part with 3D render enabled can take 30–90+ seconds. Identify whether the bottleneck is `kicad-cli` startup, 3D model cache cold-start, or the render pipeline itself, and evaluate options such as caching, background execution, or progress feedback in the plugin dialog. See also the user-facing note already added to the README.
-- Plan migration away from deprecated KiCad SWIG Python bindings to the supported IPC plugin framework:
-	- inventory current SWIG-dependent code paths in plugin/export flow,
-	- design an IPC-backed adapter layer to preserve current CLI/plugin behavior,
-	- implement and validate IPC-based plugin execution on KiCad 10+ while keeping test coverage green.
 - Finalize the KiCad plugin dialog UX once the updated Balsamiq draft is ready:
 	- review remaining field layout/labels and default value presentation deltas,
 	- apply any remaining validation/input-hint polish from the revised design,
