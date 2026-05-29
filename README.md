@@ -132,9 +132,7 @@ cp scripts/build_config.json.example scripts/build_config.json
 - `author_name`: Your full name (displayed in KiCad plugin metadata)
 - `contact_web`: Your contact URL (e.g., GitHub project page)
 - `release_status`: Plugin status (`"development"` or `"stable"`)
-- `kicad_version`: Minimum KiCad version — also controls which runtime is packaged:
-  - `< 11.0` → SWIG-only package (KiCad 10 ActionPlugin)
-  - `>= 11.0` → IPC-only package (KiCad 11+ IPC action with `plugin.json`)
+- `kicad_version`: Minimum KiCad version declared in PCM metadata (e.g., `"10.0"`). This is informational only — the package always uses the IPC runtime, which is compatible with KiCad 10.0.1+ and 11.0+.
 - `release_asset_name`: Release asset filename (defaults to `PCB2FritzingPart-pcm.zip`)
 - `tags`: Plugin category tags
 - `platforms`: Supported platforms (`["linux", "macos", "windows"]`)

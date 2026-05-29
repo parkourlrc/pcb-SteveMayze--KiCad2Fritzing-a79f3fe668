@@ -4,7 +4,7 @@
   "version": "0.4.2",
   "contact_web": "https://github.com/SteveMayze/KiCad2Fritzing",
   "release_status": "testing",
-  "kicad_version": "11.0",
+  "kicad_version": "10.0",
   "release_asset_name": "PCB2FritzingPart-pcm.zip",
   "tags": [
     "pcbnew",

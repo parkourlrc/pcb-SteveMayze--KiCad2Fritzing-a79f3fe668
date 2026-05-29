@@ -44,7 +44,7 @@
 - Added render-option controls for soldermask/silkscreen color and pad scaling in plugin dialog; these are now part of the completed 3D render workflow.
 - Added Fritzing metadata safeguards: generated `.fzp` now includes non-empty `family` and `type` properties.
 - Added plugin dialog controls for user-defined Part Family and Part Type with defaults.
-- Resolved duplicate toolbar button issue on Windows KiCad 10.x caused by bundling both SWIG and IPC artefacts in the same PCM archive. Build-time runtime selection now driven by `kicad_version` in `build_config.json`: `< 11.0` produces a SWIG-only package, `>= 11.0` produces an IPC-only package.
+- Resolved duplicate toolbar button issue on Windows KiCad 10.x. Build now always produces an IPC-only package (compatible with KiCad 10.0.1+ and 11.0+); SWIG ActionPlugin path removed from build output entirely. Single PCM zip, no version-split releases required.
 
 ### Test and Validation Coverage
 
@@ -66,7 +66,7 @@
 | KiCad-native SVG plotting investigation and plugin overlay path | Done | Investigation completed and integration path implemented in plugin flow. |
 | Plugin UX improvements (output dir handling, metadata, render controls, diagnostics) | Done | Primary UX improvements delivered; render follow-up work is complete. |
 | Cross-tool compatibility hardening on real boards | In Progress | Active focus for iterative fixes and guardrail test expansion. |
-| SWIG -> IPC migration planning and execution | Done | Build-time selection via `kicad_version` in `build_config.json`: `< 11.0` → SWIG-only package, `>= 11.0` → IPC-only package. Resolves duplicate toolbar button issue on Windows KiCad 10.x. |
+| SWIG -> IPC migration planning and execution | Done | Build always produces IPC-only package (compatible with KiCad 10.0.1+ and 11.0+). SWIG path removed from build. Single PCM zip, no version-split releases needed. |
 | CI on push/PR | Open | No GitHub Actions workflow currently present. |
 
 ## In Progress

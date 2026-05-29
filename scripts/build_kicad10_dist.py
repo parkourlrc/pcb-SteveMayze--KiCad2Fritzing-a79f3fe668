@@ -22,20 +22,16 @@ Before distributing publicly, copy scripts/build_config.json.example to
 scripts/build_config.json and update your author/runtime fields, then re-run
 this script.
 
-KICAD_VERSION / RUNTIME SELECTION
-The ``kicad_version`` field in build_config.json controls which plugin runtime
-is packaged:
+RUNTIME
+This build always produces an IPC-only package compatible with KiCad 10.0.1+
+(IPC API available) and KiCad 11.0+ (SWIG removed):
 
-  kicad_version >= 11.0  →  IPC-only package
-      - ``plugin.json`` manifest + ``pcb2fritzing_ipc_action.py`` entrypoint
-      - No SWIG ActionPlugin entry (SWIG removed in KiCad 11.0)
-      - ``requirements.txt`` installed into a per-plugin venv by KiCad
+  - ``plugin.json`` manifest
+  - ``pcb2fritzing_ipc_action.py`` entrypoint
+  - ``requirements.txt`` installed into a per-plugin venv by KiCad
 
-  kicad_version < 11.0   →  SWIG-only package
-      - ``pcb2fritzing_action.py`` ActionPlugin entry
-      - No ``plugin.json`` / IPC entrypoint
-      - Bundling both causes duplicate toolbar buttons on KiCad 10.x,
-        so the selection is done once at build time.
+The ``kicad_version`` field in build_config.json is used only as PCM registry
+metadata (minimum supported version) and does not alter what is packaged.
 
 VERSION FORMAT
 KiCad PCM requires versions to match: ^\d{1,4}(\.\d{1,4}(\.\d{1,6})?)?$
@@ -93,21 +89,8 @@ _TAGS = _config.get(
 )
 _PLATFORMS = _config.get("platforms", ["linux", "macos", "windows"])
 
-
-def _parse_kicad_version(version_str: str) -> tuple[int, ...]:
-    """Parse a kicad_version string (e.g. '10.0', '11.0') into a comparable tuple."""
-    try:
-        return tuple(int(x) for x in version_str.split("."))
-    except ValueError:
-        return (0,)
-
-
-# Build-time runtime selection: kicad_version >= 11.0 → IPC-only package.
-# Anything below 11.0 → SWIG-only package.
-# This avoids duplicate toolbar registrations caused by having both
-# plugin.json (IPC manifest) and a SWIG ActionPlugin in the same PCM archive.
-_IPC_MODE: bool = _parse_kicad_version(_KICAD_VERSION) >= (11, 0)
-_RUNTIME: str = "ipc" if _IPC_MODE else "swig"
+# Always IPC — compatible with KiCad 10.0.1+ (IPC API) and KiCad 11.0+ (SWIG removed).
+_RUNTIME: str = "ipc"
 
 # ---------------------------------------------------------------------------
 # Package metadata
@@ -449,10 +432,6 @@ def main() -> int:
     # Validate version format first, before any build operations
     _validate_version(_VERSION)
 
-    mode_label = f"IPC-only (kicad_version={_KICAD_VERSION} >= 11.0)" if _IPC_MODE else f"SWIG-only (kicad_version={_KICAD_VERSION} < 11.0)"
-    print(f"Build mode       : {mode_label}")
-    print()
-    
     repo_root = Path(__file__).resolve().parents[1]
     src_pkg = repo_root / "src" / "pcb2fritzing"
     assets_dir = src_pkg / "kicad" / "assets" / "icons"
@@ -470,28 +449,18 @@ def main() -> int:
         shutil.rmtree(archive_root)
     archive_root.mkdir(parents=True)
 
-    # plugins/ – top-level entry + package
-    # Runtime selection is determined at build time by kicad_version in build_config.json:
-    #   kicad_version >= 11.0  →  IPC-only  (plugin.json + IPC entrypoint, no SWIG entry)
-    #   kicad_version <  11.0  →  SWIG-only (ActionPlugin entry, no plugin.json/IPC entry)
-    # Having both in the same archive causes duplicate toolbar buttons on KiCad 10.x.
+    # plugins/ – IPC-only package (KiCad 10.0.1+ and 11.0+).
+    # plugin.json manifest + IPC entrypoint; no SWIG ActionPlugin entry.
     plugins_dir = archive_root / "plugins"
     plugins_dir.mkdir()
-    if _IPC_MODE:
-        # KiCad >= 11.0: IPC-only package – no SWIG ActionPlugin registration.
-        (plugins_dir / "pcb2fritzing_ipc_action.py").write_text(_IPC_PLUGIN_ENTRY, encoding="utf-8")
-        ipc_plugin_json = _build_ipc_plugin_json(src_toolbar_light_icon, src_toolbar_dark_icon)
-        (plugins_dir / "plugin.json").write_text(
-            json.dumps(ipc_plugin_json, indent=4, ensure_ascii=False),
-            encoding="utf-8",
-        )
-        # requirements.txt: KiCad creates a venv per IPC plugin and pip-installs these.
-        (plugins_dir / "requirements.txt").write_text(_PLUGIN_REQUIREMENTS, encoding="utf-8")
-    else:
-        # KiCad < 11.0: SWIG-only package – no IPC manifest or entrypoint.
-        (plugins_dir / "__init__.py").write_text(_PLUGIN_ENTRY, encoding="utf-8")
-        # Use lowercase action filename for stable behavior across platforms.
-        (plugins_dir / "pcb2fritzing_action.py").write_text(_PLUGIN_ENTRY, encoding="utf-8")
+    (plugins_dir / "pcb2fritzing_ipc_action.py").write_text(_IPC_PLUGIN_ENTRY, encoding="utf-8")
+    ipc_plugin_json = _build_ipc_plugin_json(src_toolbar_light_icon, src_toolbar_dark_icon)
+    (plugins_dir / "plugin.json").write_text(
+        json.dumps(ipc_plugin_json, indent=4, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    # requirements.txt: KiCad creates a venv per IPC plugin and pip-installs these.
+    (plugins_dir / "requirements.txt").write_text(_PLUGIN_REQUIREMENTS, encoding="utf-8")
     _copy_package(src_pkg, plugins_dir / "pcb2fritzing")
 
     # resources/ – optional PCM catalog icon (64x64 recommended)
