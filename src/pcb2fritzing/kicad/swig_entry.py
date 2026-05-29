@@ -13,7 +13,9 @@ class PCBtoFritzingPartActionPlugin(pcbnew.ActionPlugin if pcbnew else object):
         self.name = "PCB to Fritzing Part"
         self.category = "Export"
         self.description = "Export current KiCad PCB into Fritzing starter assets"
-        self.show_toolbar_button = True
+        # Toolbar button is provided by the IPC plugin.json manifest.
+        # Set False here to avoid a duplicate button on KiCad 10.x.
+        self.show_toolbar_button = False
 
         light_icon = _plugin_icon_path("icon_light.png")
         dark_icon = _plugin_icon_path("icon_dark.png")

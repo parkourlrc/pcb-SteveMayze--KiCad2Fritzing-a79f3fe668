@@ -461,6 +461,10 @@ def main() -> int:
     )
     # requirements.txt: KiCad creates a venv per IPC plugin and pip-installs these.
     (plugins_dir / "requirements.txt").write_text(_PLUGIN_REQUIREMENTS, encoding="utf-8")
+    # SWIG ActionPlugin shim: registers the plugin in Tools → External Plugins on KiCad 10.x.
+    # show_toolbar_button is False in swig_entry.py so there is no duplicate toolbar button.
+    # On KiCad 11+ the pcbnew import fails gracefully and this file is silently skipped.
+    (plugins_dir / "pcb2fritzing_action.py").write_text(_PLUGIN_ENTRY, encoding="utf-8")
     _copy_package(src_pkg, plugins_dir / "pcb2fritzing")
 
     # resources/ – optional PCM catalog icon (64x64 recommended)
