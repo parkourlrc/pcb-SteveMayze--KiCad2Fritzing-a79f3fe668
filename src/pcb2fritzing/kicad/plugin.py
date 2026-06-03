@@ -13,10 +13,12 @@ try:
 except ImportError:
     _PIL_AVAILABLE = False
 import copy
+import hashlib
 import json
 import os
 import re
 import shutil
+import signal as _signal
 import subprocess
 import tempfile
 from xml.etree import ElementTree as ET
@@ -1711,8 +1713,121 @@ class PCBtoFritzingPartDialog(wx.Dialog if wx else object):  # type: ignore
         )
 
 
+# ---------------------------------------------------------------------------
+# Single-instance guard helpers
+# ---------------------------------------------------------------------------
+
+# Module-level reference so the SIGUSR1 handler can reach the active dialog.
+_active_dialog: object | None = None
+
+
+def _instance_lock_path(board_path: Path) -> Path:
+    """Return a temp-dir path for the per-board PID lock file."""
+    board_key = hashlib.md5(str(board_path).encode()).hexdigest()[:10]
+    return Path(tempfile.gettempdir()) / f"pcb2fritzing_{board_key}.pid"
+
+
+def _acquire_plugin_instance_lock(board_path: Path) -> bool:
+    """Acquire a PID-based lock for this board's plugin window.
+
+    Returns True if this process should proceed (lock acquired).
+    Returns False if another instance is already running — that instance is
+    signaled via SIGUSR1 to raise its window, and the caller should exit.
+    """
+    lock_path = _instance_lock_path(board_path)
+    if lock_path.exists():
+        try:
+            existing_pid = int(lock_path.read_text().strip())
+            os.kill(existing_pid, 0)  # Raises if the process is gone
+            # Process is alive — signal it to raise its window and bail out.
+            try:
+                os.kill(existing_pid, _signal.SIGUSR1)
+            except (AttributeError, OSError):
+                pass  # SIGUSR1 unavailable on Windows — nothing to do
+            return False
+        except (ValueError, ProcessLookupError, PermissionError):
+            pass  # Stale PID — fall through and claim the lock
+
+    try:
+        lock_path.write_text(str(os.getpid()))
+    except OSError:
+        pass  # Non-fatal: proceed without the lock
+    return True
+
+
+def _release_plugin_instance_lock(board_path: Path) -> None:
+    """Remove the PID lock file for this board."""
+    try:
+        _instance_lock_path(board_path).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _install_raise_signal_handler() -> None:
+    """Install a SIGUSR1 handler that raises the active dialog to the front."""
+
+    def _handle_raise(signum: int, frame: object) -> None:  # noqa: ARG001
+        if _active_dialog is not None and wx is not None:
+            wx.CallAfter(_raise_active_dialog)
+
+    try:
+        _signal.signal(_signal.SIGUSR1, _handle_raise)
+    except (AttributeError, OSError, ValueError):
+        pass  # SIGUSR1 not available (Windows) or called from non-main thread
+
+
+def _raise_active_dialog() -> None:
+    """Bring the active dialog to the front (called via wx.CallAfter)."""
+    dlg = _active_dialog
+    if dlg is None or wx is None:
+        return
+    _activate_app_window(dlg)
+
+
+def _activate_app_window(dlg: object) -> None:
+    """Raise *dlg* to the front and, on macOS IPC subprocesses, activate the app."""
+    import sys
+
+    if sys.platform == "darwin":
+        # In IPC mode the plugin runs as a subprocess; the OS does not
+        # automatically bring a new subprocess window to the front.
+        # Try PyObjC first, then fall back to a one-shot osascript call.
+        try:
+            from AppKit import NSApp  # type: ignore[import]
+            NSApp.activateIgnoringOtherApps_(True)
+        except Exception:
+            try:
+                subprocess.Popen(  # noqa: S603
+                    [
+                        "osascript",
+                        "-e",
+                        (
+                            "tell application \"System Events\" to set frontmost of"
+                            f" the first process whose unix id is {os.getpid()} to true"
+                        ),
+                    ],
+                    close_fds=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                pass
+
+    # wx-level raise works on all platforms once the app is active.
+    try:
+        dlg.Raise()  # type: ignore[union-attr]
+        dlg.SetFocus()  # type: ignore[union-attr]
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+
+
 def launch_plugin_from_context(board_path: Path, board: object | None = None) -> None:
     """Launch plugin UX using the provided board path and optional SWIG handle."""
+    global _active_dialog
+
     if wx is None:
         out_dir = board_path.parent / "fritzing-part"
         export_board_to_fritzing_stub(board_path, out_dir)
@@ -1723,9 +1838,23 @@ def launch_plugin_from_context(board_path: Path, board: object | None = None) ->
         )
         return
 
-    dlg = PCBtoFritzingPartDialog(None, board_path, board=board)
-    dlg.ShowModal()
-    dlg.Destroy()
+    # Prevent a second instance for the same board from opening a duplicate
+    # dialog.  The lock also installs a signal handler so the running instance
+    # can be raised when a second invocation fires.
+    if not _acquire_plugin_instance_lock(board_path):
+        return  # Existing instance was signaled to raise; nothing more to do.
+
+    _install_raise_signal_handler()
+
+    try:
+        dlg = PCBtoFritzingPartDialog(None, board_path, board=board)
+        _active_dialog = dlg
+        _activate_app_window(dlg)
+        dlg.ShowModal()
+        dlg.Destroy()
+    finally:
+        _active_dialog = None
+        _release_plugin_instance_lock(board_path)
 
 
 def register_plugin() -> bool:

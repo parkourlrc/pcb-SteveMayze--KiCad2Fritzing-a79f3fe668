@@ -1,4 +1,4 @@
-"""Build a KiCad PCM-compatible addon zip for KiCad2Fritzing.
+r"""Build a KiCad PCM-compatible addon zip for KiCad2Fritzing.
 
 The Plugin and Content Manager (PCM) requires a specific archive layout:
 
@@ -401,7 +401,7 @@ def _validate_release_assets(
 
 
 def _validate_version(version: str) -> None:
-    """Validate version matches KiCad PCM schema regex.
+    r"""Validate version matches KiCad PCM schema regex.
     
     KiCad PCM requires: ^\d{1,4}(\.\d{1,4}(\.\d{1,6})?)?$
     
